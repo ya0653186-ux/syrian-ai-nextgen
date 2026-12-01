@@ -4,9 +4,9 @@ export default async function handler(request) {
     return new Response(JSON.stringify({ error: "طريقة الطلب غير مسموحة" }), { status: 405, headers });
   }
 
-  const apiKey = Deno.env.get("GEMINI_API_KEY") || process.env.GEMINI_API_KEY;
+  const apiKey = Deno.env.get("OPENROUTER_API_KEY") || process.env.OPENROUTER_API_KEY;
   if (!apiKey) {
-    return new Response(JSON.stringify({ error: "مدير التطبيق يحتاج إلى إضافة GEMINI_API_KEY في إعدادات Netlify." }), { status: 503, headers });
+    return new Response(JSON.stringify({ error: "مفتاح OpenRouter غير مضبوط. أضف OPENROUTER_API_KEY في إعدادات Netlify." }), { status: 503, headers });
   }
 
   try {
@@ -16,31 +16,41 @@ export default async function handler(request) {
     if (!message) return new Response(JSON.stringify({ error: "اكتب رسالة أولاً." }), { status: 400, headers });
     if (message.length > 12000) return new Response(JSON.stringify({ error: "الرسالة طويلة جداً." }), { status: 413, headers });
 
-    const contents = history.slice(-16)
-      .filter(item => item && ["user", "assistant"].includes(item.role) && typeof item.content === "string")
-      .map(item => ({
-        role: item.role === "assistant" ? "model" : "user",
-        parts: [{ text: item.content.slice(0, 12000) }]
-      }));
-    contents.push({ role: "user", parts: [{ text: message }] });
+    const safeHistory = history.slice(-20).filter(item =>
+      item && ["user", "assistant"].includes(item.role) &&
+      typeof item.content === "string" && item.content.length <= 6000
+    );
+    const messages = [
+      { role: "system", content: "أنت المساعد الذكي السوري. أجب باللغة العربية الواضحة، ويمكنك استخدام اللهجة السورية عندما تناسب السياق. كن دقيقاً وصريحاً، ولا تختلق معلومات أو مصادر." },
+      ...safeHistory,
+      { role: "user", content: message }
+    ];
 
-    const model = Deno.env.get("GEMINI_MODEL") || process.env.GEMINI_MODEL || "gemini-2.5-flash";
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-    const upstream = await fetch(endpoint, {
+    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        "X-Title": "Syrian AI"
+      },
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: "أنت المساعد الذكي السوري. أجب باللغة العربية الواضحة، وكن دقيقاً وصريحاً، ولا تختلق معلومات أو مصادر." }] },
-        contents,
-        generationConfig: { temperature: 0.7, maxOutputTokens: 2048 }
+        model: Deno.env.get("OPENROUTER_MODEL") || process.env.OPENROUTER_MODEL || "openrouter/free",
+        messages,
+        temperature: 0.7,
+        max_tokens: 2000
       })
     });
-    const data = await upstream.json();
-    if (!upstream.ok) {
-      return new Response(JSON.stringify({ error: data?.error?.message || "تعذر الحصول على رد من Gemini." }), { status: 502, headers });
+
+    const data = await response.json();
+    if (!response.ok) {
+      const detail = data?.error?.message || "تعذر الحصول على رد من OpenRouter.";
+      return new Response(JSON.stringify({ error: detail.slice(0, 300) }), { status: 502, headers });
     }
-    const reply = (data?.candidates?.[0]?.content?.parts || []).map(part => part.text || "").join("").trim();
-    if (!reply) return new Response(JSON.stringify({ error: "لم يصل رد نصي من النموذج." }), { status: 502, headers });
+
+    const reply = data?.choices?.[0]?.message?.content;
+    if (typeof reply !== "string" || !reply.trim()) {
+      return new Response(JSON.stringify({ error: "لم يصل رد نصي صالح من النموذج." }), { status: 502, headers });
+    }
     return new Response(JSON.stringify({ reply }), { status: 200, headers });
   } catch {
     return new Response(JSON.stringify({ error: "حدث خطأ أثناء معالجة الرسالة." }), { status: 500, headers });
