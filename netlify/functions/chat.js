@@ -4,7 +4,7 @@ export default async function handler(request) {
     return new Response(JSON.stringify({ error: "طريقة الطلب غير مسموحة" }), { status: 405, headers });
   }
 
-  const apiKey = Deno.env.get("OPENROUTER_API_KEY") || process.env.OPENROUTER_API_KEY;
+  const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) {
     return new Response(JSON.stringify({ error: "مفتاح OpenRouter غير مضبوط. أضف OPENROUTER_API_KEY في إعدادات Netlify." }), { status: 503, headers });
   }
@@ -34,7 +34,7 @@ export default async function handler(request) {
         "X-Title": "Syrian AI"
       },
       body: JSON.stringify({
-        model: Deno.env.get("OPENROUTER_MODEL") || process.env.OPENROUTER_MODEL || "openrouter/free",
+        model: process.env.OPENROUTER_MODEL || "openrouter/free",
         messages,
         temperature: 0.7,
         max_tokens: 2000
