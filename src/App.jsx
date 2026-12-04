@@ -1,119 +1,22 @@
-
-import React, { useState } from "react";
-import Sidebar from "./components/Sidebar.jsx";
-import ChatWindow from "./components/ChatWindow.jsx";
-import MessageInput from "./components/MessageInput.jsx";
-import { sendMessage } from "./services/chatService.js";
-
-export default function App() {
-  const [messages, setMessages] = useState([]);
-  const [conversations, setConversations] = useState([]);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-
-  async function handleSend(text) {
-    if (loading) return;
-
-    const userMessage = {
-      id: Date.now(),
-      role: "user",
-      content: text
-    };
-
-    const history = messages.map((msg) => ({
-      role: msg.role,
-      content: msg.content
-    }));
-
-    setMessages((previous) => [...previous, userMessage]);
-    setLoading(true);
-    setError("");
-
-    try {
-      const reply = await sendMessage(text, history);
-
-      setMessages((previous) => [
-        ...previous,
-        {
-          id: Date.now() + 1,
-          role: "assistant",
-          content: reply
-        }
-      ]);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  function newChat() {
-    setMessages([]);
-    setError("");
-    setSidebarOpen(false);
-  }
-
-  return (
-    <div style={{
-      minHeight: "100vh",
-      background: "#071b13",
-      color: "white",
-      direction: "rtl",
-      display: "flex",
-      flexDirection: "column"
-    }}>
-      <header style={{
-        padding: "15px 20px",
-        borderBottom: "1px solid #244536",
-        display: "flex",
-        alignItems: "center",
-        gap: "15px"
-      }}>
-        <button onClick={() => setSidebarOpen(true)}>
-          ☰
-        </button>
-
-        <h2 style={{ color: "#39d98a", margin: 0 }}>
-          🇸🇾 Syrian AI
-        </h2>
-
-        <span>الذكاء الاصطناعي السوري</span>
-      </header>
-
-      <Sidebar
-        open={sidebarOpen}
-        onClose={() => setSidebarOpen(false)}
-        onNewChat={newChat}
-        conversations={conversations}
-      />
-
-      <ChatWindow
-        messages={messages}
-        loading={loading}
-      />
-
-      {error && (
-        <p style={{
-          color: "#ff8b8b",
-          textAlign: "center",
-          padding: "10px"
-        }}>
-          {error}
-        </p>
-      )}
-
-      <footer style={{
-        width: "100%",
-        maxWidth: "850px",
-        margin: "0 auto",
-        padding: "15px"
-      }}>
-        <MessageInput
-          onSend={handleSend}
-          disabled={loading}
-        />
-      </footer>
-    </div>
-  );
-}
+import React,{useEffect,useRef,useState} from "react";
+import {Menu,Plus,Search,Globe,Image as ImageIcon,Paperclip,Mic,Send,Square,Settings,FolderOpen,Library,Sparkles,Copy,ThumbsUp,ThumbsDown,X,ChevronDown,Sun,Moon,PanelLeftClose} from "lucide-react";
+import "./styles.css";
+const starter=["اشرح موضوعاً معقداً ببساطة","ابحث عن أحدث أخبار التقنية","اكتب فكرة مشروع ناجح","ساعدني في البرمجة"];
+const load=()=>{try{return JSON.parse(localStorage.getItem("syrian-ai-chats")||"[]")}catch{return[]}};
+export default function App(){
+const [chats,setChats]=useState(load),[active,setActive]=useState(null),[messages,setMessages]=useState([]),[prompt,setPrompt]=useState(""),[busy,setBusy]=useState(false),[search,setSearch]=useState(false),[sidebar,setSidebar]=useState(true),[settings,setSettings]=useState(false),[model,setModel]=useState("auto"),[theme,setTheme]=useState("dark"),[files,setFiles]=useState([]),[notice,setNotice]=useState(""),[imageOpen,setImageOpen]=useState(false),[imagePrompt,setImagePrompt]=useState("");
+const end=useRef(null),file=useRef(null);
+useEffect(()=>localStorage.setItem("syrian-ai-chats",JSON.stringify(chats)),[chats]);useEffect(()=>end.current?.scrollIntoView({behavior:"smooth"}),[messages,busy]);useEffect(()=>{document.documentElement.dataset.theme=theme},[theme]);
+function fresh(){setActive(null);setMessages([]);setFiles([]);setNotice("")}function open(c){setActive(c.id);setMessages(c.messages||[])}
+function save(next){const id=active||String(Date.now()),title=next.find(m=>m.role==="user")?.content?.slice(0,42)||"محادثة جديدة";setChats(p=>[{id,title,messages:next,updatedAt:Date.now()},...p.filter(c=>c.id!==id)]);setActive(id)}
+async function send(text=prompt){const content=text.trim();if(!content||busy)return;const user={id:Date.now(),role:"user",content,attachments:files.map(f=>({name:f.name,type:f.type}))},history=[...messages,user];setMessages(history);setPrompt("");setFiles([]);setBusy(true);setNotice("");try{const r=await fetch("/.netlify/functions/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:content,history:history.slice(-20).map(m=>({role:m.role,content:m.content})),search,model,attachments:user.attachments})});const d=await r.json();if(!r.ok)throw Error(d.error||"تعذّر الاتصال بالذكاء الاصطناعي");const answer={id:Date.now()+1,role:"assistant",content:d.answer||"لم تصل إجابة",sources:d.sources||[]};const next=[...history,answer];setMessages(next);save(next)}catch(e){setNotice(e.message+" — تأكد من ضبط OPENAI_API_KEY أو OPENROUTER_API_KEY في إعدادات الاستضافة")}finally{setBusy(false)}}
+async function generate(){if(!imagePrompt.trim())return;setBusy(true);try{const r=await fetch("/.netlify/functions/image",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:imagePrompt})});const d=await r.json();if(!r.ok)throw Error(d.error||"فشل إنشاء الصورة");const next=[...messages,{id:Date.now(),role:"assistant",content:"الصورة التي طلبتها:",image:d.image}];setMessages(next);save(next);setImageOpen(false);setImagePrompt("")}catch(e){setNotice(e.message+" — يلزم إعداد مفتاح الصور في Backend")}finally{setBusy(false)}}
+function speak(t){if(!window.speechSynthesis)return setNotice("القراءة الصوتية غير متاحة في هذا المتصفح");speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(t);u.lang="ar";speechSynthesis.speak(u)}
+const empty=!messages.length;
+return <div className="app-shell" dir="rtl">{sidebar&&<aside className="sidebar"><div className="side-top"><div className="brand-mark">س</div><div><b>الذكاء الاصطناعي السوري</b><small>SYRIAN AI</small></div><button className="icon-btn" onClick={()=>setSidebar(false)}><PanelLeftClose size={18}/></button></div><button className="new-chat" onClick={fresh}><Plus size={18}/> محادثة جديدة</button><div className="side-search"><Search size={16}/> البحث في المحادثات</div><div className="side-label">مساحة العمل</div><button className="side-item" onClick={()=>setNotice("المكتبة حالياً واجهة أولية؛ حفظ الملفات عبر حساب سحابي يحتاج قاعدة بيانات.")}><Library size={17}/> المكتبة</button><button className="side-item" onClick={()=>setNotice("المشاريع قيد التوسعة لتجميع المحادثات والملفات.")}><FolderOpen size={17}/> المشاريع</button><div className="side-label">المحادثات الأخيرة</div><div className="chat-list">{chats.map(c=><button key={c.id} className={"chat-link "+(c.id===active?"selected":"")} onClick={()=>open(c)}>{c.title}</button>)}</div><div className="side-bottom"><button className="side-item" onClick={()=>setSettings(true)}><Settings size={17}/> الإعدادات</button><div className="user-pill"><div className="avatar">س</div><span>مستخدم SYRIAN AI</span><span className="free-tag">مجاني</span></div></div></aside>}
+<main className="main-panel"><header className="topbar"><div className="top-left">{!sidebar&&<button className="icon-btn" onClick={()=>setSidebar(true)}><Menu size={20}/></button>}<div className="mobile-brand"><span className="brand-mark small">س</span><b>الذكاء الاصطناعي السوري</b></div><button className="model-switch" onClick={()=>setSettings(true)}>{model==="auto"?"الذكاء التلقائي":model}<ChevronDown size={15}/></button></div><div className="top-actions"><button className={"tool-chip "+(search?"active":"")} onClick={()=>setSearch(!search)}><Globe size={16}/> بحث مباشر</button><button className="icon-btn" onClick={()=>setTheme(theme==="dark"?"light":"dark")}>{theme==="dark"?<Sun size={18}/>:<Moon size={18}/>}</button></div></header>
+<section className={"conversation "+(empty?"empty":"")}>{empty?<div className="welcome"><div className="welcome-logo"><Sparkles size={26}/></div><h1>كيف أساعدك اليوم؟</h1><p>اسأل، ابحث، اكتب، حلّل أو ابتكر شيئاً جديداً.</p><div className="suggestions">{starter.map(s=><button key={s} onClick={()=>send(s)}>{s}<Sparkles size={15}/></button>)}</div></div>:<div className="message-stack">{messages.map(m=><article className={"message "+m.role} key={m.id}><div className="message-avatar">{m.role==="assistant"?<span className="brand-mark small">س</span>:<div className="avatar">أ</div>}</div><div className="message-body"><div className="message-name">{m.role==="assistant"?"الذكاء الاصطناعي السوري":"أنت"}</div><div className="message-text">{m.content}</div>{m.image&&<img className="generated-image" src={m.image} alt="صورة مولدة"/>}{m.attachments?.length>0&&<div className="attached-info">{m.attachments.map(a=><span key={a.name}><Paperclip size={13}/>{a.name}</span>)}</div>}{m.sources?.length>0&&<div className="sources"><b>المصادر</b>{m.sources.map((s,i)=><a key={i} href={s.url} target="_blank" rel="noreferrer">{i+1}. {s.title||s.url}</a>)}</div>}{m.role==="assistant"&&<div className="message-tools"><button onClick={()=>navigator.clipboard?.writeText(m.content)} title="نسخ"><Copy size={15}/></button><button onClick={()=>speak(m.content)} title="قراءة صوتية"><Mic size={15}/></button><button title="إعجاب"><ThumbsUp size={15}/></button><button title="عدم إعجاب"><ThumbsDown size={15}/></button></div>}</div></article>)}{busy&&<div className="typing"><span/><span/><span/><small>يفكر الآن...</small></div>}<div ref={end}/></div>}</section>
+<div className="composer-wrap"><div className="composer"><textarea value={prompt} onChange={e=>setPrompt(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send()}}} placeholder="اكتب رسالتك إلى الذكاء الاصطناعي السوري..." rows={1}/><div className="composer-tools"><div className="left-tools"><button className="icon-btn" onClick={()=>file.current?.click()} title="إرفاق"><Paperclip size={19}/></button><input ref={file} type="file" multiple hidden onChange={e=>setFiles(Array.from(e.target.files||[]).slice(0,4))}/><button className="icon-btn" onClick={()=>setImageOpen(true)} title="إنشاء صورة"><ImageIcon size={19}/></button><button className={"tool-chip "+(search?"active":"")} onClick={()=>setSearch(!search)}><Globe size={15}/> بحث</button></div><button className="send-btn" disabled={busy||!prompt.trim()} onClick={()=>send()}>{busy?<Square size={17}/>:<Send size={17}/>}</button></div>{files.length>0&&<div className="file-chips">{files.map(f=><span key={f.name}>{f.name}<button onClick={()=>setFiles(p=>p.filter(x=>x.name!==f.name))}><X size={12}/></button></span>)}</div>}</div><p className="disclaimer">قد يخطئ الذكاء الاصطناعي. تحقق من المعلومات المهمة. الخدمات الخارجية تحتاج إعداد مفاتيحها.</p></div></main>
+{settings&&<div className="modal-backdrop" onClick={()=>setSettings(false)}><div className="modal" onClick={e=>e.stopPropagation()}><div className="modal-head"><h3>إعدادات SYRIAN AI</h3><button className="icon-btn" onClick={()=>setSettings(false)}><X size={18}/></button></div><label>النموذج</label><select value={model} onChange={e=>setModel(e.target.value)}><option value="auto">الاختيار التلقائي</option><option value="openai">OpenAI</option><option value="openrouter">OpenRouter</option></select><label>المظهر</label><select value={theme} onChange={e=>setTheme(e.target.value)}><option value="dark">داكن</option><option value="light">فاتح</option></select><p className="modal-note">أضف مفاتيح الخدمات إلى Environment Variables في الاستضافة، ولا تضعها داخل التطبيق.</p></div></div>}
+{imageOpen&&<div className="modal-backdrop" onClick={()=>setImageOpen(false)}><div className="modal" onClick={e=>e.stopPropagation()}><div className="modal-head"><h3>إنشاء صورة</h3><button className="icon-btn" onClick={()=>setImageOpen(false)}><X size={18}/></button></div><textarea className="image-prompt" rows={4} value={imagePrompt} onChange={e=>setImagePrompt(e.target.value)} placeholder="صف الصورة التي تريد إنشاءها..."/><button className="primary-btn" disabled={busy||!imagePrompt.trim()} onClick={generate}><ImageIcon size={17}/> إنشاء الصورة</button></div></div>}
+{notice&&<div className="toast"><span>{notice}</span><button onClick={()=>setNotice("")}><X size={15}/></button></div>}</div>}
